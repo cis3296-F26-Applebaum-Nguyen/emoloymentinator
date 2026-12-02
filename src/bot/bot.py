@@ -4,7 +4,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from .commands import handle_review, handle_search
+from .commands import handle_review, handle_search, handle_history
 
 
 def create_bot(parse_fn, search_fn, save_fn, review_fn,save_history_fn=None,history_getter=None,history_jobs_getter=None) -> commands.Bot:
@@ -36,10 +36,19 @@ def create_bot(parse_fn, search_fn, save_fn, review_fn,save_history_fn=None,hist
             if error.code == 10062:
                 return
             raise
-
+    @bot.tree.command(
+        name="history",
+        description="Browse your previous job searches",
+    )
+    async def history(interaction: discord.Interaction):
+        await handle_history(
+            interaction,
+            history_getter=history_getter,
+            history_jobs_getter=history_jobs_getter,
+            save_fn=save_fn,
+        )
     async def setup_hook():
         synced = await bot.tree.sync()
         print(f"Globally synced {len(synced)} command(s)")
-
     bot.setup_hook = setup_hook
     return bot

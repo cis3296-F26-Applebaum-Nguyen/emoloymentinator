@@ -127,7 +127,14 @@ class SearchHistoryView(discord.ui.View):
     async def select_search(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
 
-        search_id = int(self.history_select.values[0])
+        try:
+            search_id = int(self.history_select.values[0])
+        except (ValueError, IndexError, TypeError):
+            await interaction.followup.send(
+                "Invalid search selection. Please select a saved search.",
+                ephemeral=True,
+            )
+            return
 
         try:
             jobs = await to_thread(

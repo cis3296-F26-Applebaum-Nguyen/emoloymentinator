@@ -16,7 +16,7 @@ from ..core.result_store import (
     get_job,
 )
 from .formatting import DISCORD_MESSAGE_LIMIT, format_job_review, split_message
-from .views import JobListView
+from .views import JobListView, SearchHistoryView
 
 
 def fake_review(job: JobPosting) -> JobReview:
@@ -130,3 +130,55 @@ async def handle_review(
             if error.code == 10062:
                 return
             raise
+async def handle_history(
+    interaction,
+    history_getter=None,
+    history_jobs_getter=None,
+    save_fn=None,
+) -> None:
+    await interaction.response.defer(ephemeral=True)
+
+    if history_getter is None or history_jobs_getter is None:
+        await interaction.followup.send(
+            "Search history is currently unavailable.",
+            ephemeral=True,
+        )
+        return
+
+    try:
+        history = await to_thread(
+            history_getter,
+            interaction.user.id,
+        )
+    except Exception:
+        logging.getLogger(__name__).exception(
+            "Failed to retrieve search history."
+        )
+        await interaction.followup.send(
+            "Unable to retrieve your search history. Please try again.",
+            ephemeral=True,
+        )
+        return
+
+    if not history:
+        await interaction.followup.send(
+            "You have no saved searches. Use /search to get started.",
+            ephemeral=True,
+        )
+        return
+
+    view = SearchHistoryView(
+        history,
+        interaction.user.id,
+        history_jobs_getter,
+        save_fn,
+    )
+
+    view.message = await interaction.followup.send(
+        f"**Your Search History**\n"
+        f"You have {len(history)} saved search(es).\n"
+        "Select a previous search to retrieve its job listings.",
+        view=view,
+        ephemeral=True,
+        wait=True,
+    )
