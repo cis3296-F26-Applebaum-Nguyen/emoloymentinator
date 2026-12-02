@@ -9,6 +9,8 @@ from datetime import datetime, timezone
 
 from .models import JobPosting, SearchRequest
 
+SEARCH_HISTORY_LIMIT = 5
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS searches (
     search_id INTEGER PRIMARY KEY,
@@ -105,13 +107,56 @@ def _get_or_create_job(
 
     return cursor.lastrowid
 
+def _prune_search_history(
+    connection: sqlite3.Connection,
+    user_id: int,
+    history_limit: int,
+) -> None:
+    """Remove searches exceeding the user's history limit."""
+
+    connection.execute(
+        """
+        DELETE FROM searches
+        WHERE user_id = ?
+            AND search_id NOT IN (
+                SELECT search_id
+                FROM searches
+                WHERE user_id = ?
+                ORDER BY retrieved_at DESC, search_id DESC
+                LIMIT ?
+            )
+        """,
+        (str(user_id), str(user_id), history_limit),
+    )
+
+def _delete_orphaned_jobs(
+    connection: sqlite3.Connection,
+) -> None:
+    """Remove jobs no longer referenced by any saved search."""
+
+    connection.execute(
+        """
+        DELETE FROM jobs
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM search_results
+            WHERE search_results.job_id = jobs.job_id
+        )
+        """
+    )
+
+
 def save_search(
     db_path: str | Path,
     user_id: int,
     request: SearchRequest,
     jobs: list[JobPosting],
+    history_limit: int = SEARCH_HISTORY_LIMIT,
 ) -> int:
-    """Store a user's search and its associated job listings."""
+    """Store a user's search and enforce history retention."""
+
+    if history_limit < 1:
+        raise ValueError("Search history limit must be at least 1.")
 
     connection = sqlite3.connect(db_path)
 
@@ -147,6 +192,11 @@ def save_search(
                 (search_id, job_id, position),
             )
 
+        _prune_search_history(
+            connection, user_id, history_limit
+        )
+        _delete_orphaned_jobs(connection)
+
         connection.commit()
         return search_id
 
@@ -156,6 +206,7 @@ def save_search(
 
     finally:
         connection.close()
+
 
 def get_search_history(
     db_path: str | Path,
