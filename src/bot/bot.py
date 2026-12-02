@@ -7,7 +7,7 @@ from discord.ext import commands
 from .commands import handle_review, handle_search
 
 
-def create_bot(parse_fn, search_fn, save_fn, review_fn,save_history_fn=None) -> commands.Bot:
+def create_bot(parse_fn, search_fn, save_fn, review_fn,save_history_fn=None,history_getter=None,history_jobs_getter=None) -> commands.Bot:
     intents = discord.Intents.default()
     bot = commands.Bot(command_prefix="!", intents=intents)
 
