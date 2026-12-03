@@ -368,6 +368,7 @@ def test_history_pagination(tmp_path):
             12345,
             SearchRequest(search_term=f"Search {i}"),
             [JobPosting(title=f"Job {i}", company="Acme")],
+            history_limit=26,
         )
 
     interaction = MagicMock()
