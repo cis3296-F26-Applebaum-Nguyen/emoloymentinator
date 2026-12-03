@@ -8,6 +8,7 @@ from src.core.database import (
     save_search,
     get_search_history,
     get_search_jobs,
+    get_historical_candidates,
 )
 from src.core.models import JobPosting, SearchRequest
 
@@ -446,3 +447,492 @@ def test_invalid_search_history_limit(tmp_path):
             ).fetchone()[0]
 
             assert count == 0
+def test_remote_status_persistence(tmp_path):
+    db_path = tmp_path / "history.db"
+    initialize_database(db_path)
+
+    jobs = [
+        JobPosting(
+            title="Remote Developer",
+            company="Acme",
+            is_remote=True,
+        ),
+        JobPosting(
+            title="Onsite Developer",
+            company="Acme",
+            is_remote=False,
+        ),
+        JobPosting(
+            title="Developer",
+            company="Acme",
+            is_remote=None,
+        ),
+    ]
+
+    search_id = save_search(
+        db_path,
+        12345,
+        SearchRequest(search_term="Developer"),
+        jobs,
+    )
+
+    retrieved = get_search_jobs(
+        db_path, 12345, search_id
+    )
+
+    assert retrieved == jobs
+    assert retrieved[0].is_remote is True
+    assert retrieved[1].is_remote is False
+    assert retrieved[2].is_remote is None
+def test_legacy_database_migration(tmp_path):
+    db_path = tmp_path / "legacy.db"
+
+    legacy_schema = database.SCHEMA.replace(
+        "date_posted TEXT,\n    is_remote INTEGER",
+        "date_posted TEXT",
+    )
+
+    with sqlite3.connect(db_path) as connection:
+        connection.executescript(legacy_schema)
+
+        connection.execute(
+            """
+            INSERT INTO searches (
+                search_id, user_id,
+                search_criteria, retrieved_at
+            )
+            VALUES (?, ?, ?, ?)
+            """,
+            (
+                1,
+                "12345",
+                '{"search_term": "Developer"}',
+                "2026-12-01T12:00:00+00:00",
+            ),
+        )
+
+        connection.execute(
+            """
+            INSERT INTO jobs (job_id, title, company)
+            VALUES (?, ?, ?)
+            """,
+            (1, "Legacy Developer", "Acme"),
+        )
+
+        connection.execute(
+            """
+            INSERT INTO search_results (
+                search_id, job_id, result_position
+            )
+            VALUES (?, ?, ?)
+            """,
+            (1, 1, 1),
+        )
+
+    initialize_database(db_path)
+
+    with sqlite3.connect(db_path) as connection:
+        columns = {
+            row[1]
+            for row in connection.execute(
+                "PRAGMA table_info(jobs)"
+            ).fetchall()
+        }
+
+        assert "is_remote" in columns
+
+        for table in ("searches", "jobs", "search_results"):
+            count = connection.execute(
+                f"SELECT COUNT(*) FROM {table}"
+            ).fetchone()[0]
+
+            assert count == 1
+
+    jobs = get_search_jobs(db_path, 12345, 1)
+
+    assert len(jobs) == 1
+    assert jobs[0].title == "Legacy Developer"
+    assert jobs[0].company == "Acme"
+    assert jobs[0].is_remote is None
+
+    history = get_search_history(db_path, 12345)
+
+    assert history[0]["search_id"] == 1
+    assert history[0]["search_criteria"]["search_term"] == "Developer"
+def test_repeated_database_initialization(tmp_path):
+    db_path = tmp_path / "history.db"
+    initialize_database(db_path)
+
+    job = JobPosting(
+        title="Remote Developer",
+        company="Acme",
+        is_remote=True,
+    )
+
+    search_id = save_search(
+        db_path,
+        12345,
+        SearchRequest(search_term="Developer"),
+        [job],
+    )
+
+    initialize_database(db_path)
+    initialize_database(db_path)
+
+    with sqlite3.connect(db_path) as connection:
+        columns = [
+            row[1]
+            for row in connection.execute(
+                "PRAGMA table_info(jobs)"
+            ).fetchall()
+        ]
+
+    assert columns.count("is_remote") == 1
+    assert get_search_jobs(
+        db_path, 12345, search_id
+    ) == [job]
+
+    assert len(get_search_history(db_path, 12345)) == 1
+def test_remote_status_change_preserves_history(tmp_path):
+    db_path = tmp_path / "history.db"
+    initialize_database(db_path)
+
+    request = SearchRequest(search_term="Developer")
+
+    original_job = JobPosting(
+        title="Python Developer",
+        company="Acme",
+        url="https://example.com/job/1",
+        is_remote=True,
+    )
+
+    updated_job = JobPosting(
+        title="Python Developer",
+        company="Acme",
+        url="https://example.com/job/1",
+        is_remote=False,
+    )
+
+    first_id = save_search(
+        db_path, 12345, request, [original_job]
+    )
+
+    second_id = save_search(
+        db_path, 12345, request, [updated_job]
+    )
+
+    assert get_search_jobs(
+        db_path, 12345, first_id
+    ) == [original_job]
+
+    assert get_search_jobs(
+        db_path, 12345, second_id
+    ) == [updated_job]
+
+    with sqlite3.connect(db_path) as connection:
+        count = connection.execute(
+            "SELECT COUNT(*) FROM jobs"
+        ).fetchone()[0]
+
+    assert count == 2
+def test_get_historical_candidates(tmp_path):
+    db_path = tmp_path / "history.db"
+    initialize_database(db_path)
+
+    job = JobPosting(
+        title="Python Developer",
+        company="Acme",
+        location="Philadelphia",
+        url="https://example.com/job/1",
+        description="Python development experience required.",
+        site="indeed",
+        date_posted="2026-12-01",
+        is_remote=True,
+    )
+
+    search_id = save_search(
+        db_path,
+        12345,
+        SearchRequest(search_term="Python developer"),
+        [job],
+    )
+
+    candidates = get_historical_candidates(
+        db_path, 12345
+    )
+
+    history = get_search_history(db_path, 12345)
+
+    with sqlite3.connect(db_path) as connection:
+        job_id = connection.execute(
+            """
+            SELECT job_id FROM search_results
+            WHERE search_id = ?
+            """,
+            (search_id,),
+        ).fetchone()[0]
+
+    assert len(candidates) == 1
+    assert candidates[0]["job_id"] == job_id
+    assert candidates[0]["job"] == job
+    assert candidates[0]["retrieved_at"] == history[0]["retrieved_at"]
+def test_historical_candidate_deduplication(tmp_path):
+    db_path = tmp_path / "history.db"
+    initialize_database(db_path)
+
+    shared_job = JobPosting(
+        title="Python Developer",
+        company="Acme",
+        url="https://example.com/job/1",
+        is_remote=True,
+    )
+
+    other_job = JobPosting(
+        title="Backend Developer",
+        company="Acme",
+        url="https://example.com/job/2",
+    )
+
+    save_search(
+        db_path,
+        12345,
+        SearchRequest(search_term="Python developer"),
+        [shared_job],
+    )
+
+    save_search(
+        db_path,
+        12345,
+        SearchRequest(search_term="Backend developer"),
+        [shared_job, other_job],
+    )
+
+    candidates = get_historical_candidates(
+        db_path, 12345
+    )
+
+    assert len(candidates) == 2
+
+    candidate_jobs = [
+        candidate["job"] for candidate in candidates
+    ]
+
+    assert candidate_jobs.count(shared_job) == 1
+    assert candidate_jobs.count(other_job) == 1
+
+    candidate_ids = {
+        candidate["job_id"] for candidate in candidates
+    }
+
+    assert len(candidate_ids) == 2
+def test_historical_candidate_latest_timestamp(tmp_path):
+    db_path = tmp_path / "history.db"
+    initialize_database(db_path)
+
+    shared_job = JobPosting(
+        title="Python Developer",
+        company="Acme",
+    )
+
+    other_job = JobPosting(
+        title="Data Analyst",
+        company="Acme",
+    )
+
+    request = SearchRequest(search_term="Developer")
+
+    first_id = save_search(
+        db_path, 12345, request, [shared_job]
+    )
+
+    second_id = save_search(
+        db_path, 12345, request, [shared_job]
+    )
+
+    third_id = save_search(
+        db_path, 12345, request, [other_job]
+    )
+
+    first_timestamp = "2026-12-01T12:00:00+00:00"
+    second_timestamp = "2026-12-03T12:00:00+00:00"
+    third_timestamp = "2026-12-02T12:00:00+00:00"
+
+    with sqlite3.connect(db_path) as connection:
+        connection.executemany(
+            """
+            UPDATE searches
+            SET retrieved_at = ?
+            WHERE search_id = ?
+            """,
+            [
+                (first_timestamp, first_id),
+                (second_timestamp, second_id),
+                (third_timestamp, third_id),
+            ],
+        )
+
+    candidates = get_historical_candidates(
+        db_path, 12345
+    )
+
+    assert len(candidates) == 2
+
+    assert candidates[0]["job"] == shared_job
+    assert candidates[0]["retrieved_at"] == second_timestamp
+
+    assert candidates[1]["job"] == other_job
+    assert candidates[1]["retrieved_at"] == third_timestamp
+def test_historical_candidate_user_isolation(tmp_path):
+    db_path = tmp_path / "history.db"
+    initialize_database(db_path)
+
+    shared_job = JobPosting(
+        title="Python Developer",
+        company="Acme",
+    )
+
+    first_job = JobPosting(
+        title="Backend Developer",
+        company="Acme",
+    )
+
+    second_job = JobPosting(
+        title="Data Analyst",
+        company="Other",
+    )
+
+    first_id = save_search(
+        db_path,
+        12345,
+        SearchRequest(search_term="Developer"),
+        [shared_job, first_job],
+    )
+
+    second_id = save_search(
+        db_path,
+        67890,
+        SearchRequest(search_term="Analyst"),
+        [shared_job, second_job],
+    )
+
+    first_timestamp = "2026-12-01T12:00:00+00:00"
+    second_timestamp = "2026-12-02T12:00:00+00:00"
+
+    with sqlite3.connect(db_path) as connection:
+        connection.executemany(
+            """
+            UPDATE searches
+            SET retrieved_at = ?
+            WHERE search_id = ?
+            """,
+            [
+                (first_timestamp, first_id),
+                (second_timestamp, second_id),
+            ],
+        )
+
+    first_candidates = get_historical_candidates(
+        db_path, 12345
+    )
+
+    second_candidates = get_historical_candidates(
+        db_path, 67890
+    )
+
+    assert len(first_candidates) == 2
+    assert len(second_candidates) == 2
+
+    first_jobs = [
+        candidate["job"] for candidate in first_candidates
+    ]
+
+    second_jobs = [
+        candidate["job"] for candidate in second_candidates
+    ]
+
+    assert shared_job in first_jobs
+    assert first_job in first_jobs
+    assert second_job not in first_jobs
+
+    assert shared_job in second_jobs
+    assert second_job in second_jobs
+    assert first_job not in second_jobs
+
+    first_shared = next(
+        candidate for candidate in first_candidates
+        if candidate["job"] == shared_job
+    )
+
+    second_shared = next(
+        candidate for candidate in second_candidates
+        if candidate["job"] == shared_job
+    )
+
+    assert first_shared["job_id"] == second_shared["job_id"]
+
+    assert first_shared["retrieved_at"] == first_timestamp
+    assert second_shared["retrieved_at"] == second_timestamp
+def test_empty_historical_candidates(tmp_path):
+    db_path = tmp_path / "history.db"
+    initialize_database(db_path)
+
+    save_search(
+        db_path,
+        67890,
+        SearchRequest(search_term="Developer"),
+        [JobPosting(title="Developer", company="Acme")],
+    )
+
+    assert get_historical_candidates(
+        db_path, 12345
+    ) == []
+def test_historical_candidates_exclude_pruned_jobs(tmp_path):
+    db_path = tmp_path / "history.db"
+    initialize_database(db_path)
+
+    old_job = JobPosting(
+        title="Old Developer",
+        company="Acme",
+    )
+
+    new_job = JobPosting(
+        title="New Developer",
+        company="Acme",
+    )
+
+    save_search(
+        db_path,
+        12345,
+        SearchRequest(search_term="Old developer"),
+        [old_job],
+        history_limit=1,
+    )
+
+    save_search(
+        db_path,
+        67890,
+        SearchRequest(search_term="Old developer"),
+        [old_job],
+    )
+
+    save_search(
+        db_path,
+        12345,
+        SearchRequest(search_term="New developer"),
+        [new_job],
+        history_limit=1,
+    )
+
+    candidates = get_historical_candidates(
+        db_path, 12345
+    )
+
+    other_candidates = get_historical_candidates(
+        db_path, 67890
+    )
+
+    assert len(candidates) == 1
+    assert candidates[0]["job"] == new_job
+
+    assert len(other_candidates) == 1
+    assert other_candidates[0]["job"] == old_job
