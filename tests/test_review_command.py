@@ -155,7 +155,7 @@ def test_handle_review_ignores_expired_interaction():
 
     interaction.response.defer.assert_awaited_once()
 
-
+# --- test resume---
 def test_resume_review_sends_private_result():
     job = JobPosting(title="Developer", company="Acme")
     save_results(42, [job])
@@ -165,13 +165,13 @@ def test_resume_review_sends_private_result():
     interaction.response.defer = AsyncMock()
     interaction.followup.send = AsyncMock()
 
-    def fake_review(selected_job, resume_text):
-        assert selected_job is job
-        assert resume_text == "I built Python projects"
-        return {
-            "matches": ["Python"],
-            "not_found": ["SQL"],
-            "suggestions": ["Show a project", "Add relevant experience"],
+def fake_review(selected_job, resume_text):
+    assert selected_job is job
+    assert resume_text == "I built Python projects"
+    return {
+        "matches": ["Python"],
+        "not_found": ["SQL"],
+        "suggestions": ["Show a project", "Add relevant experience"],
         }
 
     asyncio.run(handle_resume_review(
@@ -181,4 +181,35 @@ def test_resume_review_sends_private_result():
     interaction.response.defer.assert_awaited_once_with(ephemeral=True)
     message = interaction.followup.send.await_args.args[0]
     assert "Python" in message
+    assert interaction.followup.send.await_args.kwargs["ephemeral"] is True
+
+def test_resume_review_without_search():
+    interaction = MagicMock()
+    interaction.user.id = 42
+    interaction.response.defer = AsyncMock()
+    interaction.followup.send = AsyncMock()
+
+    asyncio.run(handle_resume_review(
+        interaction, 1, "My resume", lambda *_: None
+    ))
+
+    message = interaction.followup.send.await_args.args[0]
+    assert "/search" in message
+    assert interaction.followup.send.await_args.kwargs["ephemeral"] is True
+
+# --- test resume with  invalide number---
+def test_resume_review_invalid_job_number():
+    save_results(42, [JobPosting(title="Developer", company="Acme")])
+
+    interaction = MagicMock()
+    interaction.user.id = 42
+    interaction.response.defer = AsyncMock()
+    interaction.followup.send = AsyncMock()
+
+    asyncio.run(handle_resume_review(
+        interaction, 2, "My resume", lambda *_: None
+    ))
+
+    message = interaction.followup.send.await_args.args[0]
+    assert "1 to 1" in message
     assert interaction.followup.send.await_args.kwargs["ephemeral"] is True
