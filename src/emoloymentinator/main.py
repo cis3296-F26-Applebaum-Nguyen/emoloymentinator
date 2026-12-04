@@ -18,7 +18,7 @@ from src.core.job_review import review_posting
 from src.core.job_search import search_jobs_async
 from src.core.query_parser import parse_search_request
 from src.core.result_store import save_results
-from src.core.local_model import ensure_local_model, preload_model
+from src.core.local_model import ensure_local_model, make_local_ai, preload_model
 
 
 def start_local_model(settings) -> bool:
@@ -42,21 +42,26 @@ def main() -> None:
         )
         
     local_ready = settings.use_local_model and start_local_model(settings)
-    
-    # The bot needs at least one way to reach an AI
     if not settings.ai_key and not local_ready:
-        raise RuntimeError(
-            "No AI available. Set GEMINI_API_KEY, or enable the local model "
-            "(USE_LOCAL_MODEL=true) and make sure Ollama is running."
-        )
+        raise RuntimeError("No AI available. Set GEMINI_API_KEY or enable the local model.")
 
-    ai = partial(
-        ask_ai,
-        api_key=settings.ai_key,
-        model=settings.ai_model,
+    cloud_ai = (
+        partial(ask_ai, api_key=settings.ai_key, model=settings.ai_model)
+        if settings.ai_key else None
     )
-    parser = partial(parse_search_request, ai_fn=ai)
-    reviewer = partial(review_posting, ask_ai=ai)
+    local_ai = (
+        make_local_ai(settings.local_model, settings.local_ai_url)
+        if local_ready else None
+    )
+    
+    # TEMPORARY until the fallback chain is merged.
+    # "a or b" means: use a if it exists, otherwise b.
+    parse_ai = cloud_ai or local_ai     # parsing: cloud AI preferred, fallback to local if needed
+    review_ai = cloud_ai or local_ai    # reviews: cloud AI preferred, fallback to local if needed
+
+    parser = partial(parse_search_request, ai_fn=parse_ai)
+    reviewer = partial(review_posting, ask_ai=review_ai)
+    
     database_path = REPOSITORY_ROOT / settings.database_path
     initialize_database(database_path)
     history_saver = partial(save_search, database_path)

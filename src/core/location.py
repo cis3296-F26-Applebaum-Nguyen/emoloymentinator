@@ -7,7 +7,7 @@ from pathlib import Path
 
 import us
 
-from core.ai_text import extract_json_text
+from .ai_text import extract_json_text
 
 from .models import JobPosting, SearchRequest
 

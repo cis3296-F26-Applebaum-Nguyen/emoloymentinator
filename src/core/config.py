@@ -17,6 +17,14 @@ class Settings:
     local_model: str = "qwen3.5:4b"
 
 
+def env_flag(name: str, default: bool = False) -> bool:
+    # Environment variables are always text, so "true" has to be converted to a real True
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"true", "1", "yes"}
+
+
 def load_config(env_file: str = ".env") -> Settings:
     load_dotenv(".env.local")
     load_dotenv(env_file)

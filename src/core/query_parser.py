@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from core.ai_text import extract_json_text
+from .ai_text import extract_json_text
 
 from .ai_client import ask_ai
 from .location import classify_request_location, resolve_area

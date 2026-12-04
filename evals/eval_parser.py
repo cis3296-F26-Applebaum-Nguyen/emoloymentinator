@@ -10,36 +10,14 @@ import time
 import requests
 
 from evals.eval_cases import CASES
-from src.core.local_model import HELP, local_model_status
+from src.core.local_model import HELP, local_model_status, make_local_ai
 from src.core.query_parser import SearchParseError, parse_search_request
 
 MODEL = "qwen3.5:4b"
 HOST = "http://localhost:11434"
 
-
-def make_ollama_ai(model=MODEL, host=HOST):
-    """Returns a function: prompt text in, model reply text out."""
-
-    def ask(prompt: str) -> str:
-        reply = requests.post(
-            f"{host}/api/chat",
-            json={
-                "model": model,
-                "messages": [{"role": "user", "content": prompt}],
-                "stream": False,                 # one complete reply, not chunks
-                "think": False,                  # skip the reasoning block
-                "options": {
-                    "temperature": 0,            # same input -> same output, so tests repeat
-                    "num_ctx": 4096,             # context window: set it explicitly
-                },
-                "keep_alive": "30m",             # keep the model in memory between requests
-            },
-            timeout=300,                         # CPU models can be slow
-        )
-        reply.raise_for_status()
-        return reply.json()["message"]["content"]
-
-    return ask
+# ...
+ai = make_local_ai(MODEL, HOST)
 
 
 def check(request, case):

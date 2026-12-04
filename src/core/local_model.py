@@ -6,10 +6,31 @@ It has no Discord code, so it belongs in core/.
 """
 
 import json
-
 import requests
 
 OLLAMA_URL = "http://localhost:11434"   # in Docker, this becomes the host's address instead
+
+
+def make_local_ai(model="qwen3.5:4b", host=OLLAMA_URL):
+    """Returns a function: prompt text in, model reply text out."""
+
+    def ask(prompt: str) -> str:
+        reply = requests.post(
+            f"{host}/api/chat",
+            json={
+                "model": model,
+                "messages": [{"role": "user", "content": prompt}],
+                "stream": False,
+                "think": False,                  # skip the reasoning block
+                "options": {"temperature": 0, "num_ctx": 4096},
+                "keep_alive": "30m",
+            },
+            timeout=300,                         # CPU models can be slow
+        )
+        reply.raise_for_status()
+        return reply.json()["message"]["content"]
+
+    return ask
 
 
 def local_model_status(model="qwen3.5:4b", host=OLLAMA_URL) -> str:
