@@ -1,5 +1,6 @@
 """Starts Employmentinator and connects bot and core components."""
 
+import logging
 import sys
 from functools import partial
 from pathlib import Path
@@ -39,6 +40,8 @@ def start_local_model(settings) -> bool:
         print(f"Local model unavailable: {error}")
         return False
 
+logging.basicConfig(level=logging.INFO)
+
 
 def main() -> None:
     settings = load_config()
@@ -47,6 +50,9 @@ def main() -> None:
             "DISCORD_BOT_TOKEN is not set. "
             "Please configure your Discord bot token."
         )
+
+    parser = partial(parse_search_request, ai_fn=ask_ai)
+    reviewer = partial(review_posting, ask_ai=ask_ai)
         
     local_ready = settings.use_local_model and start_local_model(settings)
     if not settings.ai_key and not local_ready:

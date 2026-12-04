@@ -5,10 +5,14 @@ from dataclasses import dataclass
 
 from dotenv import load_dotenv
 
+from pathlib import Path
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]  # src/core/config.py -> repo root, so we can grab env file
 
 @dataclass
 class Settings:
     discord_token: str | None
+    database_path: str = "data/job_history.db"
     ai_key: str | None
     ai_model: str
     database_path: str = "data/job_history.db"   # trailing comma removed
@@ -26,12 +30,10 @@ def env_flag(name: str, default: bool = False) -> bool:
 
 
 def load_config(env_file: str = ".env") -> Settings:
-    load_dotenv(".env.local")
-    load_dotenv(env_file)
+    load_dotenv(REPOSITORY_ROOT / ".env.local")
+    load_dotenv(REPOSITORY_ROOT / env_file)
     return Settings(
         discord_token=os.getenv("DISCORD_BOT_TOKEN") or os.getenv("DISCORD_TOKEN"),
-        ai_key=os.getenv("GEMINI_API_KEY"),
-        ai_model=os.getenv("AI_MODEL", "gemma-4-26b-a4b-it"),
         database_path=os.getenv("DATABASE_PATH", "data/job_history.db"),
         use_local_model=env_flag("USE_LOCAL_MODEL"),
         local_ai_url=os.getenv("LOCAL_AI_URL", "http://localhost:11434"),
