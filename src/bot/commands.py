@@ -162,8 +162,9 @@ async def perform_fresh_search(
             f"Job search is unavailable: {error}"
         )
         return
-
+    
     except Exception:
+        logging.getLogger(__name__).exception("Unexpected job search error")
         await interaction.followup.send(
             "I couldn't complete that search. Please try again."
         )
