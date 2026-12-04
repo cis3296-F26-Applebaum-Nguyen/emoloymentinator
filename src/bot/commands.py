@@ -5,6 +5,7 @@ from asyncio import to_thread
 from collections.abc import Callable
 
 from discord.errors import NotFound
+from ..core.resume_review import review_resume
 
 from ..core.job_search import JobSearchError, search_jobs_async
 from ..core.location import location_notice
@@ -161,8 +162,9 @@ async def perform_fresh_search(
             f"Job search is unavailable: {error}"
         )
         return
-
+    
     except Exception:
+        logging.getLogger(__name__).exception("Unexpected job search error")
         await interaction.followup.send(
             "I couldn't complete that search. Please try again."
         )
@@ -229,6 +231,49 @@ async def handle_review(
             if error.code == 10062:
                 return
             raise
+async def handle_resume_review(
+    interaction,
+    number: int,
+    resume_text: str,
+    review_fn=review_resume,
+) -> None:
+    if not resume_text.strip():
+        await interaction.response.send_message(
+            "Please provide your resume text.", ephemeral=True
+        )
+        return
+
+    await interaction.response.defer(ephemeral=True)
+
+    try:
+        job = get_job(interaction.user.id, number)
+    except NoSearchResultsError:
+        await interaction.followup.send(
+            "Use /search first, then choose a job number.", ephemeral=True
+        )
+        return
+    except InvalidJobNumberError as error:
+        await interaction.followup.send(
+            f"Pick a job number from 1 to {error.total}.", ephemeral=True
+        )
+        return
+
+    try:
+        result = await to_thread(review_fn, job, resume_text)
+    except Exception:
+        await interaction.followup.send(
+            "I couldn't review the resume. Please try again.", ephemeral=True
+        )
+        return
+
+    message = (
+        "**Matches:** " + ", ".join(result["matches"]) + "\n"
+        "**Not found in resume:** " + ", ".join(result["not_found"]) + "\n"
+        "**Suggestions:**\n"
+        + "\n".join(f"- {tip}" for tip in result["suggestions"])
+    )
+    for piece in split_message(message):
+        await interaction.followup.send(piece, ephemeral=True)
 async def handle_history(
     interaction,
     history_getter=None,
