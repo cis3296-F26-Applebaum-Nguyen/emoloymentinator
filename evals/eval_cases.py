@@ -1,10 +1,12 @@
-# eval_cases.py
-# Each case has:
-#   query           what the user types
-#   expect          fields that must match EXACTLY (numbers, booleans, enums, places)
-#   term_has        words that must appear somewhere in search_term (case-insensitive)
-#   skills_has      skills that must appear in skills
-#   expect_rejected True if the parser should refuse (not a job search)
+"""Test cases for the query parser: 10 queries across nursing, electrician, and accounting jobs.
+
+Each case has:
+    query            what the user types
+    expect           fields that must match EXACTLY (numbers, booleans, enums, places)
+    term_has         words that must appear somewhere in search_term (case-insensitive)
+    skills_has       skills that must appear in the skills list
+    expect_rejected  True if the parser should refuse (the text is not a job search)
+"""
 
 CASES = [
     # ---------- HEALTHCARE: nurse ----------
