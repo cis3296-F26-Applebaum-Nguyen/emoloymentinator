@@ -16,7 +16,7 @@ from ..core.result_store import (
     get_job,
 )
 from .formatting import DISCORD_MESSAGE_LIMIT, format_job_review, split_message
-from .views import JobListView, SearchHistoryView, HistoricalMatchView
+from .views import JobListView, SearchHistoryView, HistoricalMatchView, thumbnail_file
 
 
 def fake_review(job: JobPosting) -> JobReview:
@@ -56,6 +56,7 @@ async def handle_search(
     save_history_fn=None,
     historical_candidates_getter=None,
     history_match_fn=None,
+    review_fn: Callable[[JobPosting], JobReview | str] | None = None,
 ) -> None:
     if not query.strip():
         await interaction.response.send_message(
@@ -106,6 +107,7 @@ async def handle_search(
                 search_fn=search_fn,
                 save_fn=save_fn,
                 save_history_fn=save_history_fn,
+                review_fn=review_fn,
             )
 
         view = HistoricalMatchView(
@@ -135,6 +137,7 @@ async def handle_search(
         search_fn=search_fn,
         save_fn=save_fn,
         save_history_fn=save_history_fn,
+        review_fn=review_fn,
     )
 
 
@@ -145,6 +148,7 @@ async def perform_fresh_search(
     search_fn=search_jobs_async,
     save_fn=None,
     save_history_fn=None,
+    review_fn=None,
 ) -> None:
     """Perform a fresh search without historical matching."""
 
@@ -196,12 +200,9 @@ async def perform_fresh_search(
     if notice:
         await interaction.followup.send(notice)
 
-    view = JobListView(jobs, interaction.user.id)
+    view = JobListView(jobs, interaction.user.id, query=query, review_fn=review_fn)
+    view.message = await interaction.followup.send(view=view, file=thumbnail_file())
 
-    view.message = await interaction.followup.send(
-        embed=view.build_embed(),
-        view=view,
-    )
 
 async def handle_review(
     interaction,
