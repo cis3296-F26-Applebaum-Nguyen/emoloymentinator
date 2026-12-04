@@ -1,5 +1,6 @@
 """Starts Employmentinator and connects bot and core components."""
 
+import logging
 import sys
 from functools import partial
 from pathlib import Path
@@ -19,6 +20,8 @@ from src.core.job_search import search_jobs_async
 from src.core.query_parser import parse_search_request
 from src.core.result_store import save_results
 
+logging.basicConfig(level=logging.INFO)
+
 
 def main() -> None:
     settings = load_config()
@@ -27,16 +30,9 @@ def main() -> None:
             "DISCORD_BOT_TOKEN is not set. "
             "Please configure your Discord bot token."
         )
-    if not settings.ai_key:
-        raise RuntimeError("GEMINI_API_KEY is not set.")
 
-    ai = partial(
-        ask_ai,
-        api_key=settings.ai_key,
-        model=settings.ai_model,
-    )
-    parser = partial(parse_search_request, ai_fn=ai)
-    reviewer = partial(review_posting, ask_ai=ai)
+    parser = partial(parse_search_request, ai_fn=ask_ai)
+    reviewer = partial(review_posting, ask_ai=ask_ai)
     database_path = REPOSITORY_ROOT / settings.database_path
     initialize_database(database_path)
     history_saver = partial(save_search, database_path)

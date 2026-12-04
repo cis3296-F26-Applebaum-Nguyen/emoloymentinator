@@ -62,7 +62,7 @@ async def handle_search(
 
     await interaction.response.send_message("Working on it...")
     try:
-        request = parse_fn(query.strip())
+        request = await to_thread(parse_fn, query.strip())
         jobs = await search_fn(request)
     except SearchParseError as error:
         await interaction.followup.send(str(error))
