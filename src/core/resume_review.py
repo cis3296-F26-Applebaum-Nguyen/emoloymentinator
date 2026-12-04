@@ -1,6 +1,7 @@
 from .models import JobPosting
 import json
 from .ai_text import extract_json_text
+from .ai_client import ask_ai as default_ask_ai
 
 def build_resume_review_prompt(job: JobPosting, resume_text: str) -> str:
     if not resume_text.strip():
@@ -50,3 +51,13 @@ def parse_resume_review_response(response: str) -> dict:
         field: [item.strip() for item in data[field]]
         for field in ("matches", "not_found", "suggestions")
     }
+
+
+def review_resume(
+    job: JobPosting,
+    resume_text: str,
+    ask_ai=default_ask_ai,
+) -> dict:
+    prompt = build_resume_review_prompt(job, resume_text)
+    response = ask_ai(prompt)
+    return parse_resume_review_response(response)
