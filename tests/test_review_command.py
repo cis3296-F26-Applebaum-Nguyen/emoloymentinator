@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from discord.errors import NotFound
 
-from src.bot.commands import build_review_message, handle_review, handle_search
+from src.bot.commands import build_review_message, handle_review, handle_search, handle_resume_review
 from src.core.models import JobPosting, SearchRequest
 from src.core.result_store import (
     InvalidJobNumberError,
@@ -154,3 +154,31 @@ def test_handle_review_ignores_expired_interaction():
     asyncio.run(handle_review(interaction, 1, echo_review))
 
     interaction.response.defer.assert_awaited_once()
+
+
+def test_resume_review_sends_private_result():
+    job = JobPosting(title="Developer", company="Acme")
+    save_results(42, [job])
+
+    interaction = MagicMock()
+    interaction.user.id = 42
+    interaction.response.defer = AsyncMock()
+    interaction.followup.send = AsyncMock()
+
+    def fake_review(selected_job, resume_text):
+        assert selected_job is job
+        assert resume_text == "I built Python projects"
+        return {
+            "matches": ["Python"],
+            "not_found": ["SQL"],
+            "suggestions": ["Show a project", "Add relevant experience"],
+        }
+
+    asyncio.run(handle_resume_review(
+        interaction, 1, "I built Python projects", fake_review
+    ))
+
+    interaction.response.defer.assert_awaited_once_with(ephemeral=True)
+    message = interaction.followup.send.await_args.args[0]
+    assert "Python" in message
+    assert interaction.followup.send.await_args.kwargs["ephemeral"] is True
