@@ -4,7 +4,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from .commands import handle_review, handle_search, handle_history
+from .commands import handle_review, handle_search, handle_history,handle_resume_review
 
 
 def create_bot(parse_fn, search_fn, save_fn, review_fn,save_history_fn=None,history_getter=None,history_jobs_getter=None,historical_candidates_getter=None,history_match_fn=None) -> commands.Bot:
@@ -38,6 +38,22 @@ def create_bot(parse_fn, search_fn, save_fn, review_fn,save_history_fn=None,hist
             if error.code == 10062:
                 return
             raise
+
+    @bot.tree.command(
+        name="resume_review",
+        description="Compare your resume with a job from your last search",
+    )
+    @app_commands.describe(
+        number="The job number from your last /search list",
+        resume_text="Paste your resume text",
+    )
+    async def resume_review(
+        interaction: discord.Interaction,
+        number: int,
+        resume_text: str,
+    ):
+        await handle_resume_review(interaction, number, resume_text)
+
     @bot.tree.command(
         name="history",
         description="Browse your previous job searches",
