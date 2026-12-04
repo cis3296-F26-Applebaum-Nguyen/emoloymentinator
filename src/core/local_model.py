@@ -22,7 +22,7 @@ def make_local_ai(model="qwen3.5:4b", host=OLLAMA_URL):
                 "messages": [{"role": "user", "content": prompt}],
                 "stream": False,
                 "think": False,                  # skip the reasoning block
-                "options": {"temperature": 0, "num_ctx": 4096},
+                "options": {"temperature": 0, "num_ctx": 8192},
                 "keep_alive": "30m",
             },
             timeout=300,                         # CPU models can be slow
