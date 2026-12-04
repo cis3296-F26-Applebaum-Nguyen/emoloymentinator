@@ -33,6 +33,15 @@ def build_job_embed(job: JobPosting, number: int, total: int) -> discord.Embed:
     return embed
 
 
+def format_job_line(job: JobPosting, number: int) -> str:
+    title = shorten(f"{job.title} — {job.company}" if job.company else job.title, 120)
+    title = title.replace("[", "(").replace("]", ")")  # keep markdown links intact
+    heading = f"**[{title}]({job.url})**" if job.url else f"**{title}**"
+    location = shorten(job.location, 60) if job.location else "Location not listed"
+    details = f"📍 {location} • 📅 {job.date_posted or 'Date not listed'}"
+    return f"{number}. {heading}\n-# {details}"
+
+
 def split_message(text: str, limit: int = DISCORD_MESSAGE_LIMIT) -> list[str]:
     if len(text) <= limit:
         return [text]
