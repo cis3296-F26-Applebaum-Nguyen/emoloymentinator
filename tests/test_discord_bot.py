@@ -36,10 +36,29 @@ def test_search_command():
 
     interaction.response.send_message.assert_awaited_once_with("Working on it...")
     kwargs = interaction.followup.send.await_args_list[-1].kwargs
-    embed = kwargs["embed"]
-    assert embed.title == "Job 1"
-    title_field = next(field for field in embed.fields if field.name == "Title")
-    assert "Python developer" in title_field.value
+    view = kwargs["view"]
+    text = "\n".join(
+        item.content for item in view.walk_children() if hasattr(item, "content")
+    )
+    assert "Results for **Python developer**" in text
+    assert "5 jobs found" in text
+    assert "1. **1 Python developer — Acme**" in text
+
+
+def test_job_list_view_pages_fifteen_at_a_time():
+    from src.bot.views import JobListView
+
+    async def build():
+        jobs = [JobPosting(title=f"Job {i}", company="Acme") for i in range(1, 61)]
+        view = JobListView(jobs, owner_id=1, query="hi", review_fn=lambda job: "ok")
+        labels = [item.label for item in view.walk_children() if hasattr(item, "label")]
+        assert "Page 1/4" in labels
+        view.page = 3
+        view.render()
+        picker = next(i for i in view.walk_children() if hasattr(i, "options"))
+        assert [o.value for o in picker.options] == [str(i) for i in range(45, 60)]
+
+    asyncio.run(build())
 
 
 def test_search_blank_query_asks_for_input():
@@ -245,16 +264,11 @@ def test_history_retrieves_saved_jobs(tmp_path):
 
     kwargs = interaction.followup.send.await_args.kwargs
     view = kwargs["view"]
-    embed = kwargs["embed"]
+    view_text = "\n".join(i.content for i in view.walk_children() if hasattr(i, "content"))
 
     assert view.jobs == jobs
-    assert embed.title == "Job 1"
     assert kwargs["ephemeral"] is True
-
-    link_field = next(
-        field for field in embed.fields if field.name == "Link"
-    )
-    assert jobs[0].url in link_field.value
+    assert jobs[0].url in view_text
 
     saver.assert_called_once_with(12345, jobs)
 
@@ -803,7 +817,7 @@ def test_matching_view_saved_results(tmp_path):
 
     call = button_interaction.followup.send.await_args
     view = call.kwargs["view"]
-    embed = call.kwargs["embed"]
+    view_text = "\n".join(i.content for i in view.walk_children() if hasattr(i, "content"))
 
     expected_jobs = [
         candidate["job"]
@@ -813,18 +827,11 @@ def test_matching_view_saved_results(tmp_path):
     assert isinstance(view, JobListView)
     assert view.jobs == expected_jobs
     assert call.kwargs["ephemeral"] is True
-    assert "may no longer be active" in call.kwargs["content"]
-
-    retrieved_field = next(
-        field for field in embed.fields
-        if field.name == "Previously Retrieved"
-    )
+    assert "may no longer be active" in view_text
 
     timestamp = setup["candidates"][0]["retrieved_at"]
 
-    assert retrieved_field.value == (
-        f"{timestamp[:10]} {timestamp[11:16]} UTC"
-    )
+    assert f"retrieved {timestamp[:10]} {timestamp[11:16]} UTC" in view_text
 
     setup["saver"].assert_called_once_with(
         12345,
@@ -1037,47 +1044,21 @@ def test_matching_retrieval_dates_follow_navigation():
 
     interaction = make_matching_interaction()
 
-    def get_retrieved_date(embed):
-        return next(
-            field.value for field in embed.fields
-            if field.name == "Previously Retrieved"
+    def page_text(view):
+        return "\n".join(
+            item.content for item in view.walk_children() if hasattr(item, "content")
         )
 
     async def check_navigation():
-        view = JobListView(
-            jobs,
-            12345,
-            retrieved_dates=dates,
-        )
+        view = JobListView(jobs, 12345, retrieved_dates=dates, notice="Saved results.")
+        text = page_text(view)
 
-        assert get_retrieved_date(view.build_embed()) == (
-            "2026-12-03 14:30 UTC"
-        )
-
-        assert view.previous_button.disabled is True
-        assert view.next_button.disabled is False
-
-        await view.next_button.callback(interaction)
-
-        assert get_retrieved_date(view.build_embed()) == (
-            "2026-12-01 10:15 UTC"
-        )
-
-        assert view.previous_button.disabled is False
-        assert view.next_button.disabled is True
-
-        await view.previous_button.callback(interaction)
-
-        assert get_retrieved_date(view.build_embed()) == (
-            "2026-12-03 14:30 UTC"
-        )
+        assert "retrieved 2026-12-03 14:30 UTC" in text
+        assert "retrieved 2026-12-01 10:15 UTC" in text
+        assert "Saved results." in text
 
         fresh_view = JobListView(jobs, 12345)
-
-        assert not any(
-            field.name == "Previously Retrieved"
-            for field in fresh_view.build_embed().fields
-        )
+        assert "retrieved" not in page_text(fresh_view)
 
     asyncio.run(check_navigation())
 

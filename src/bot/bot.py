@@ -27,6 +27,7 @@ def create_bot(parse_fn, search_fn, save_fn, review_fn,save_history_fn=None,hist
             save_history_fn=save_history_fn,
             historical_candidates_getter=historical_candidates_getter,
             history_match_fn=history_match_fn,
+            review_fn=review_fn,
         )
 
     @bot.tree.command(name="review", description="Get an AI review of a job from your last search")
