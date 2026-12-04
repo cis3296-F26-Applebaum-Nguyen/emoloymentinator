@@ -79,7 +79,7 @@ def review_posting(job: JobPosting, ask_ai=default_ask_ai) -> JobReview:
     for attempt in range(2):
         try:
             return parse_review_response(ask_ai(prompt))
-        except ValueError as error:
+        except (ValueError, TypeError) as error:
             last_error = error
             if attempt == 1:
                 break
