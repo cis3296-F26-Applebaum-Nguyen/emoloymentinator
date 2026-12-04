@@ -18,6 +18,19 @@ from src.core.job_review import review_posting
 from src.core.job_search import search_jobs_async
 from src.core.query_parser import parse_search_request
 from src.core.result_store import save_results
+from src.core.local_model import ensure_local_model, preload_model
+
+
+def start_local_model(settings) -> bool:
+    """Get the local model ready. Returns True if it can be used."""
+    try:
+        ensure_local_model(settings.local_model, settings.local_ai_url)   # download if missing
+        preload_model(settings.local_model, settings.local_ai_url)        # load into memory
+        return True
+    except Exception as error:
+        # Don't crash the bot. Print what went wrong and carry on without the local model
+        print(f"Local model unavailable: {error}")
+        return False
 
 
 def main() -> None:
@@ -27,8 +40,15 @@ def main() -> None:
             "DISCORD_BOT_TOKEN is not set. "
             "Please configure your Discord bot token."
         )
-    if not settings.ai_key:
-        raise RuntimeError("GEMINI_API_KEY is not set.")
+        
+    local_ready = settings.use_local_model and start_local_model(settings)
+    
+    # The bot needs at least one way to reach an AI
+    if not settings.ai_key and not local_ready:
+        raise RuntimeError(
+            "No AI available. Set GEMINI_API_KEY, or enable the local model "
+            "(USE_LOCAL_MODEL=true) and make sure Ollama is running."
+        )
 
     ai = partial(
         ask_ai,
