@@ -27,6 +27,9 @@ def default_providers(
     local_ai_url: str | None = None,
 ) -> list[Provider]:
     providers = [
+        Provider("anthropic", "https://api.anthropic.com/v1/",
+                 os.getenv("ANTHROPIC_API_KEY"),
+                 os.getenv("ANTHROPIC_MODEL", "claude-haiku-5-5")),
         Provider("groq", "https://api.groq.com/openai/v1",
                  os.getenv("GROQ_API_KEY"),
                  os.getenv("GROQ_MODEL", "Qwen/Qwen3.8-27B")),

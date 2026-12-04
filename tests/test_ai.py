@@ -8,7 +8,7 @@ logging.basicConfig(level=logging.INFO)
 
 from src.core.ai_client import ask_ai, default_providers
 
-#TEST 1: print from each provider in order (groq, gemini, openrouter)
+#TEST 1: print from each provider in order (anthropic, groq, gemini, openrouter)
 print("--- Each provider alone ---")
 for p in default_providers():
     try:
