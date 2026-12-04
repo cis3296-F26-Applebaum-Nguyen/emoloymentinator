@@ -13,7 +13,7 @@ SYSTEM_PROMPT = (
     / "history_matcher_prompt.txt"
 ).read_text(encoding="utf-8")
 
-DESCRIPTION_LIMIT = 2000
+DESCRIPTION_LIMIT = 1000
 
 
 class HistoryMatchError(Exception):
