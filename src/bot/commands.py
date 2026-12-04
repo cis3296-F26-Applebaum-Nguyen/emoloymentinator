@@ -149,11 +149,7 @@ async def perform_fresh_search(
     """Perform a fresh search without historical matching."""
 
     try:
-        request = await to_thread(
-            parse_fn,
-            query.strip(),
-        )
-
+        request = await to_thread(parse_fn, query.strip())   
         jobs = await search_fn(request)
 
     except SearchParseError as error:

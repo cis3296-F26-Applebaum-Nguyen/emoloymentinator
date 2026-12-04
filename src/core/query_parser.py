@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+from .ai_text import extract_json_text
+
 from .ai_client import ask_ai
 from .location import classify_request_location, resolve_area
 from .models import SearchRequest
@@ -20,8 +22,7 @@ class SearchParseError(Exception):
 def parse_json_reply(reply_text: str | None) -> dict:
     if reply_text is None:
         raise ValueError("The AI returned no text")
-    cleaned = reply_text.strip().replace("```json", "").replace("```", "").strip()
-    data = json.loads(cleaned)
+    data = json.loads(extract_json_text(reply_text))   # replaces the strip/replace chain
     if not isinstance(data, dict):
         raise ValueError("Response must be a JSON object")
     return data
