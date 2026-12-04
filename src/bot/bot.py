@@ -7,7 +7,7 @@ from discord.ext import commands
 from .commands import handle_review, handle_search, handle_history
 
 
-def create_bot(parse_fn, search_fn, save_fn, review_fn,save_history_fn=None,history_getter=None,history_jobs_getter=None) -> commands.Bot:
+def create_bot(parse_fn, search_fn, save_fn, review_fn,save_history_fn=None,history_getter=None,history_jobs_getter=None,historical_candidates_getter=None,history_match_fn=None) -> commands.Bot:
     intents = discord.Intents.default()
     bot = commands.Bot(command_prefix="!", intents=intents)
 
@@ -25,6 +25,8 @@ def create_bot(parse_fn, search_fn, save_fn, review_fn,save_history_fn=None,hist
             search_fn=search_fn,
             save_fn=save_fn,
             save_history_fn=save_history_fn,
+            historical_candidates_getter=historical_candidates_getter,
+            history_match_fn=history_match_fn,
         )
 
     @bot.tree.command(name="review", description="Get an AI review of a job from your last search")

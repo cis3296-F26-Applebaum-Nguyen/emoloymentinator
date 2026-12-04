@@ -7,16 +7,37 @@ from .formatting import build_job_embed
 
 
 class JobListView(discord.ui.View):
-    def __init__(self, jobs: list[JobPosting], owner_id: int):
-        super().__init__(timeout=600)  # buttons stop working after 10 minutes
+    def __init__(
+        self,
+        jobs: list[JobPosting],
+        owner_id: int,
+        retrieved_dates: list[str] | None = None,
+    ):
+        super().__init__(timeout=600)
         self.jobs = jobs
         self.owner_id = owner_id
-        self.index = 0        # which job is currently showing (0-based)
-        self.message: discord.Message | None = None  # set after sending, so on_timeout can edit it
+        self.retrieved_dates = retrieved_dates
+        self.index = 0
+        self.message: discord.Message | None = None
         self.update_buttons()
 
     def build_embed(self) -> discord.Embed:
-        return build_job_embed(self.jobs[self.index], self.index + 1, len(self.jobs))
+        embed = build_job_embed(
+            self.jobs[self.index],
+            self.index + 1,
+            len(self.jobs),
+        )
+
+        if self.retrieved_dates is not None:
+            timestamp = self.retrieved_dates[self.index]
+
+            embed.add_field(
+                name="Previously Retrieved",
+                value=f"{timestamp[:10]} {timestamp[11:16]} UTC",
+                inline=False,
+            )
+
+        return embed
 
     def update_buttons(self):
         # Grey out Previous on the first job and Next on the last
@@ -188,4 +209,127 @@ class SearchHistoryView(discord.ui.View):
             except discord.HTTPException:
                 logging.getLogger(__name__).warning(
                     "Unable to disable expired history controls."
+                )
+class HistoricalMatchView(discord.ui.View):
+    """Offer historical matches or a fresh job search."""
+
+    def __init__(
+        self,
+        candidates: list[dict],
+        owner_id: int,
+        save_fn,
+        fresh_search_fn,
+    ):
+        super().__init__(timeout=600)
+        self.candidates = candidates
+        self.owner_id = owner_id
+        self.save_fn = save_fn
+        self.fresh_search_fn = fresh_search_fn
+        self.message = None
+        self.resolved = False
+
+    async def interaction_check(
+        self,
+        interaction: discord.Interaction,
+    ) -> bool:
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message(
+                "These search options belong to someone else.",
+                ephemeral=True,
+            )
+            return False
+
+        return True
+
+    async def resolve_choice(
+        self,
+        interaction: discord.Interaction,
+    ) -> bool:
+        """Accept only one choice for this search."""
+
+        if self.resolved:
+            await interaction.response.send_message(
+                "A search option has already been selected.",
+                ephemeral=True,
+            )
+            return False
+
+        self.resolved = True
+
+        for item in self.children:
+            item.disabled = True
+
+        await interaction.response.edit_message(view=self)
+        self.stop()
+
+        return True
+
+    @discord.ui.button(
+        label="View Saved Results",
+        style=discord.ButtonStyle.primary,
+    )
+    async def view_saved_results(
+        self,
+        interaction: discord.Interaction,
+        button: discord.ui.Button,
+    ):
+        if not await self.resolve_choice(interaction):
+            return
+
+        jobs = [
+            candidate["job"]
+            for candidate in self.candidates
+        ]
+
+        retrieved_dates = [
+            candidate["retrieved_at"]
+            for candidate in self.candidates
+        ]
+
+        if self.save_fn is not None:
+            self.save_fn(interaction.user.id, jobs)
+
+        view = JobListView(
+            jobs,
+            interaction.user.id,
+            retrieved_dates=retrieved_dates,
+        )
+
+        view.message = await interaction.followup.send(
+            content=(
+                "Saved matching results. These listings were "
+                "previously retrieved and may no longer be active."
+            ),
+            embed=view.build_embed(),
+            view=view,
+            ephemeral=True,
+            wait=True,
+        )
+
+    @discord.ui.button(
+        label="Fresh Search",
+        style=discord.ButtonStyle.secondary,
+    )
+    async def fresh_search(
+        self,
+        interaction: discord.Interaction,
+        button: discord.ui.Button,
+    ):
+        if not await self.resolve_choice(interaction):
+            return
+
+        await self.fresh_search_fn(interaction)
+
+    async def on_timeout(self):
+        self.resolved = True
+
+        for item in self.children:
+            item.disabled = True
+
+        if self.message is not None:
+            try:
+                await self.message.edit(view=self)
+            except discord.HTTPException:
+                logging.getLogger(__name__).warning(
+                    "Unable to disable expired historical match controls."
                 )
