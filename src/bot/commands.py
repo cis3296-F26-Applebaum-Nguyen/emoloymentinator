@@ -16,7 +16,7 @@ from ..core.result_store import (
     get_job,
 )
 from .formatting import DISCORD_MESSAGE_LIMIT, format_job_review, split_message
-from .views import JobListView
+from .views import JobListView, SearchHistoryView, HistoricalMatchView
 
 
 def fake_review(job: JobPosting) -> JobReview:
@@ -47,7 +47,6 @@ def build_review_message(
         message = split_message(message)[0]
     return message
 
-
 async def handle_search(
     interaction,
     query: str,
@@ -55,33 +54,129 @@ async def handle_search(
     search_fn=search_jobs_async,
     save_fn=None,
     save_history_fn=None,
+    historical_candidates_getter=None,
+    history_match_fn=None,
 ) -> None:
     if not query.strip():
-        await interaction.response.send_message("Please provide a job search query.")
+        await interaction.response.send_message(
+            "Please provide a job search query."
+        )
         return
 
+    query = query.strip()
+
     await interaction.response.send_message("Working on it...")
+
+    matches = []
+
+    if (
+        historical_candidates_getter is not None
+        and history_match_fn is not None
+    ):
+        try:
+            candidates = await to_thread(
+                historical_candidates_getter,
+                interaction.user.id,
+            )
+
+            if candidates:
+                matches = await to_thread(
+                    history_match_fn,
+                    query,
+                    candidates,
+                )
+
+        except Exception:
+            logging.getLogger(__name__).exception(
+                "Historical job matching failed. "
+                "Proceeding with a fresh search."
+            )
+
+    if matches:
+        async def fresh_search_callback(button_interaction):
+            await button_interaction.followup.send(
+                "Working on a fresh search...",
+                ephemeral=True,
+            )
+
+            await perform_fresh_search(
+                button_interaction,
+                query,
+                parse_fn=parse_fn,
+                search_fn=search_fn,
+                save_fn=save_fn,
+                save_history_fn=save_history_fn,
+            )
+
+        view = HistoricalMatchView(
+            matches,
+            interaction.user.id,
+            save_fn,
+            fresh_search_callback,
+        )
+
+        view.message = await interaction.followup.send(
+            f"We found **{len(matches)} potentially relevant "
+            "job listing(s)** in your recent search history.\n\n"
+            "Would you like to view these listings or "
+            "perform a fresh search?\n\n"
+            "Previously retrieved listings may no longer be active.",
+            view=view,
+            ephemeral=True,
+            wait=True,
+        )
+
+        return
+
+    await perform_fresh_search(
+        interaction,
+        query,
+        parse_fn=parse_fn,
+        search_fn=search_fn,
+        save_fn=save_fn,
+        save_history_fn=save_history_fn,
+    )
+
+
+async def perform_fresh_search(
+    interaction,
+    query: str,
+    parse_fn=parse_search_request,
+    search_fn=search_jobs_async,
+    save_fn=None,
+    save_history_fn=None,
+) -> None:
+    """Perform a fresh search without historical matching."""
+
     try:
         request = await to_thread(parse_fn, query.strip())   
         jobs = await search_fn(request)
+
     except SearchParseError as error:
         await interaction.followup.send(str(error))
         return
+
     except JobSearchError as error:
-        await interaction.followup.send(f"Job search is unavailable: {error}")
+        await interaction.followup.send(
+            f"Job search is unavailable: {error}"
+        )
         return
+
     except Exception:
-        await interaction.followup.send("I couldn't complete that search. Please try again.")
+        await interaction.followup.send(
+            "I couldn't complete that search. Please try again."
+        )
         return
 
     if not jobs:
-        await interaction.followup.send("No jobs found. Try a different search.")
+        await interaction.followup.send(
+            "No jobs found. Try a different search."
+        )
         return
 
     if save_fn is not None:
         save_fn(interaction.user.id, jobs)
 
-    # NEW: Save search history to the persistent database
     if save_history_fn is not None:
         try:
             await to_thread(
@@ -90,19 +185,23 @@ async def handle_search(
                 request,
                 jobs,
             )
+
         except Exception:
             logging.getLogger(__name__).exception(
                 "Failed to save job search history."
             )
 
     notice = location_notice(request, jobs)
+
     if notice:
         await interaction.followup.send(notice)
 
     view = JobListView(jobs, interaction.user.id)
-    # followup.send returns the sent message, which on_timeout needs
-    view.message = await interaction.followup.send(embed=view.build_embed(), view=view)
 
+    view.message = await interaction.followup.send(
+        embed=view.build_embed(),
+        view=view,
+    )
 
 async def handle_review(
     interaction,
@@ -130,3 +229,55 @@ async def handle_review(
             if error.code == 10062:
                 return
             raise
+async def handle_history(
+    interaction,
+    history_getter=None,
+    history_jobs_getter=None,
+    save_fn=None,
+) -> None:
+    await interaction.response.defer(ephemeral=True)
+
+    if history_getter is None or history_jobs_getter is None:
+        await interaction.followup.send(
+            "Search history is currently unavailable.",
+            ephemeral=True,
+        )
+        return
+
+    try:
+        history = await to_thread(
+            history_getter,
+            interaction.user.id,
+        )
+    except Exception:
+        logging.getLogger(__name__).exception(
+            "Failed to retrieve search history."
+        )
+        await interaction.followup.send(
+            "Unable to retrieve your search history. Please try again.",
+            ephemeral=True,
+        )
+        return
+
+    if not history:
+        await interaction.followup.send(
+            "You have no saved searches. Use /search to get started.",
+            ephemeral=True,
+        )
+        return
+
+    view = SearchHistoryView(
+        history,
+        interaction.user.id,
+        history_jobs_getter,
+        save_fn,
+    )
+
+    view.message = await interaction.followup.send(
+        f"**Your Search History**\n"
+        f"You have {len(history)} saved search(es).\n"
+        "Select a previous search to retrieve its job listings.",
+        view=view,
+        ephemeral=True,
+        wait=True,
+    )

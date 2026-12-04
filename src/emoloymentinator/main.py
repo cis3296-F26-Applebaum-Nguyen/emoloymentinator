@@ -13,7 +13,14 @@ if str(REPOSITORY_ROOT) not in sys.path:
 from src.bot.bot import create_bot
 from src.core.ai_client import ask_ai
 from src.core.config import load_config
-from src.core.database import initialize_database, save_search
+from src.core.database import (
+    initialize_database,
+    save_search,
+    get_search_history,
+    get_search_jobs,
+    get_historical_candidates,
+)
+from src.core.history_matcher import match_historical_jobs
 from src.core.job_review import review_posting
 from src.core.job_search import search_jobs_async
 from src.core.query_parser import parse_search_request
@@ -65,8 +72,18 @@ def main() -> None:
     database_path = REPOSITORY_ROOT / settings.database_path
     initialize_database(database_path)
     history_saver = partial(save_search, database_path)
+    history_getter = partial(get_search_history, database_path)
+    history_jobs_getter = partial(get_search_jobs, database_path)
+    historical_candidates_getter = partial(
+        get_historical_candidates,
+        database_path,
+    )
+    history_matcher = partial(
+        match_historical_jobs,
+        ai_fn=ai,
+    )
 
-    bot = create_bot(parser, search_jobs_async, save_results, reviewer, save_history_fn=history_saver)
+    bot = create_bot(parser, search_jobs_async, save_results, reviewer, save_history_fn=history_saver, history_getter=history_getter, history_jobs_getter=history_jobs_getter, historical_candidates_getter=historical_candidates_getter, history_match_fn=history_matcher)
     bot.run(settings.discord_token)
 
 
