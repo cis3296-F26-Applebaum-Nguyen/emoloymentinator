@@ -81,7 +81,7 @@ def ask_ai(prompt: str, client=None, api_key: str | None = None,
         client = genai.Client(api_key=api_key)
 
     for attempt in range(2):
-        time.sleep(6 if attempt == 0 else 12)
+        time.sleep(2 if attempt == 0 else 4)
 
         try:
             response = client.models.generate_content(

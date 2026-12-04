@@ -7,6 +7,8 @@ from pathlib import Path
 
 import us
 
+from .ai_text import extract_json_text
+
 from .models import JobPosting, SearchRequest
 
 AREA_PROMPT = (Path(__file__).parent / "prompts" / "area_resolver_prompt.txt").read_text(encoding="utf-8")
@@ -126,7 +128,7 @@ def resolve_area(text: str, ai_fn) -> list[str]:
     for _ in range(2):
         try:
             reply = ai_fn(f"{AREA_PROMPT}\n\n<area>\n{text}\n</area>")
-            places = json.loads(reply.replace("```json", "").replace("```", ""))["places"]
+            places = json.loads(extract_json_text(reply))["places"]
             if not isinstance(places, list):
                 continue
         except Exception:

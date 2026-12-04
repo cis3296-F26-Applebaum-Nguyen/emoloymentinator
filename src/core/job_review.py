@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+from .ai_text import extract_json_text
+
 from .ai_client import ask_ai as default_ask_ai
 from .models import JobPosting, JobReview
 
@@ -36,8 +38,7 @@ def clean_text_list(value) -> list[str]:
 
 
 def parse_review_response(response: str) -> JobReview:
-    cleaned = response.strip()
-    cleaned = cleaned.replace("```json", "").replace("```", "").strip()
+    cleaned = extract_json_text(response)
     try:
         data = json.loads(cleaned)
     except json.JSONDecodeError as error:

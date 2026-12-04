@@ -4,10 +4,10 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from .commands import handle_review, handle_search
+from .commands import handle_review, handle_search, handle_history
 
 
-def create_bot(parse_fn, search_fn, save_fn, review_fn,save_history_fn=None) -> commands.Bot:
+def create_bot(parse_fn, search_fn, save_fn, review_fn,save_history_fn=None,history_getter=None,history_jobs_getter=None,historical_candidates_getter=None,history_match_fn=None) -> commands.Bot:
     intents = discord.Intents.default()
     bot = commands.Bot(command_prefix="!", intents=intents)
 
@@ -25,6 +25,8 @@ def create_bot(parse_fn, search_fn, save_fn, review_fn,save_history_fn=None) -> 
             search_fn=search_fn,
             save_fn=save_fn,
             save_history_fn=save_history_fn,
+            historical_candidates_getter=historical_candidates_getter,
+            history_match_fn=history_match_fn,
         )
 
     @bot.tree.command(name="review", description="Get an AI review of a job from your last search")
@@ -36,10 +38,19 @@ def create_bot(parse_fn, search_fn, save_fn, review_fn,save_history_fn=None) -> 
             if error.code == 10062:
                 return
             raise
-
+    @bot.tree.command(
+        name="history",
+        description="Browse your previous job searches",
+    )
+    async def history(interaction: discord.Interaction):
+        await handle_history(
+            interaction,
+            history_getter=history_getter,
+            history_jobs_getter=history_jobs_getter,
+            save_fn=save_fn,
+        )
     async def setup_hook():
         synced = await bot.tree.sync()
         print(f"Globally synced {len(synced)} command(s)")
-
     bot.setup_hook = setup_hook
     return bot
