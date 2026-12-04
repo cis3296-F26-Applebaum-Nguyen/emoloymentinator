@@ -1,50 +1,45 @@
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock
 
-from google.genai import errors
-from src.core.ai_client import ask_ai
+from src.core.ai_client import Provider, ask_ai, default_providers
 
 
-def test_429_waits_and_retries_once():
-    calls = []
+def test_default_providers_adds_local_provider_last():
+    providers = default_providers("qwen3.5:4b", "http://localhost:11434/")
 
-    def fake_generate_content(**kwargs):
-        calls.append(kwargs)
-        if len(calls) == 1:
-            raise errors.APIError(
-                429, {"error": {"message": "Too many requests"}}
+    local = providers[-1]
+    assert local.name == "local"
+    assert local.base_url == "http://localhost:11434/v1"
+    assert local.api_key == "ollama"
+    assert local.model == "qwen3.5:4b"
+    assert local.timeout == 300
+
+
+def test_ask_ai_falls_back_to_local_provider(monkeypatch):
+    unavailable = SimpleNamespace(
+        chat=SimpleNamespace(
+            completions=SimpleNamespace(
+                create=Mock(side_effect=ValueError("provider unavailable"))
             )
-        return SimpleNamespace(text="fake review")
-
-    fake_client = SimpleNamespace(
-        models=SimpleNamespace(generate_content=fake_generate_content)
+        )
     )
-
-    with patch("src.core.ai_client.time.sleep") as pause:
-        result = ask_ai("test prompt", client=fake_client)
-
-    assert result == "fake review"
-    assert len(calls) == 2
-    assert [call.args[0] for call in pause.call_args_list] == [6, 12]
-
-
-def test_503_waits_and_retries_once():
-    calls = []
-
-    def fake_generate_content(**kwargs):
-        calls.append(kwargs)
-        if len(calls) == 1:
-            raise errors.APIError(
-                503, {"error": {"message": "Service unavailable"}}
+    available = SimpleNamespace(
+        chat=SimpleNamespace(
+            completions=SimpleNamespace(
+                create=Mock(return_value=SimpleNamespace(
+                    choices=[SimpleNamespace(
+                        message=SimpleNamespace(content="local response")
+                    )]
+                ))
             )
-        return SimpleNamespace(text="fake review")
-
-    fake_client = SimpleNamespace(
-        models=SimpleNamespace(generate_content=fake_generate_content)
+        )
     )
+    openai = Mock(side_effect=[unavailable, available])
+    monkeypatch.setattr("src.core.ai_client.OpenAI", openai)
+    providers = [
+        Provider("cloud", "https://example.invalid/v1", "key", "cloud-model"),
+        Provider("local", "http://localhost:11434/v1", "ollama", "local-model"),
+    ]
 
-    with patch("src.core.ai_client.time.sleep"):
-        result = ask_ai("test prompt", client=fake_client)
-
-    assert result == "fake review"
-    assert len(calls) == 2
+    assert ask_ai("prompt", providers=providers) == "local response"
+    assert openai.call_count == 2

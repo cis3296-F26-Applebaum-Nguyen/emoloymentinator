@@ -19,9 +19,11 @@ class Provider:
     model: str
     timeout: float = 30
 
-def default_providers() -> list[Provider]:
-    #a list of the models we will use as a fallback chain
-    return [
+def default_providers(
+    local_model: str | None = None,
+    local_ai_url: str | None = None,
+) -> list[Provider]:
+    providers = [
         Provider("groq", "https://api.groq.com/openai/v1",
                  os.getenv("GROQ_API_KEY"),
                  os.getenv("GROQ_MODEL", "Qwen/Qwen3.8-27B")),
@@ -31,14 +33,24 @@ def default_providers() -> list[Provider]:
         Provider("openrouter", "https://openrouter.ai/api/v1",
                  os.getenv("OPENROUTER_API_KEY"),
                  os.getenv("OPENROUTER_MODEL", "liquid/lfm-3-1.7b:free"))
-
     ]
+
+    if local_model and local_ai_url:
+        base_url = local_ai_url.rstrip("/")
+        if not base_url.endswith("/v1"):
+            base_url += "/v1"
+        providers.append(
+            Provider("local", base_url, "ollama", local_model, timeout=300)
+        )
+
+    return providers
+
 
 class AllProvidersFailed(RuntimeError):
     """Every provider in the chain failed."""
 
-def ask_ai(prompt: str, providers: list[Provider] | None = None) ->str:
-    providers = providers or default_providers()
+def ask_ai(prompt: str, providers: list[Provider] | None = None) -> str:
+    providers = default_providers() if providers is None else providers
     failures = []
 
     for p in providers:
@@ -55,7 +67,7 @@ def ask_ai(prompt: str, providers: list[Provider] | None = None) ->str:
             )
             text = response.choices[0].message.content
             if not text:
-                raise ValueError("empty reponse")
+                raise ValueError("empty response")
             log.info("Answered by %s", p.name)
             return text
         except (OpenAIError, ValueError) as error:
@@ -63,39 +75,3 @@ def ask_ai(prompt: str, providers: list[Provider] | None = None) ->str:
             failures.append(f"{p.name}: {error}")
 
     raise AllProvidersFailed("; ".join(failures))
-
-
-
-"""
-import time
-
-from google import genai
-from google.genai import errors
-
-
-def ask_ai(prompt: str, client=None, api_key: str | None = None,
-           model: str = "gemma-4-26b-a4b-it") -> str:
-    if client is None:
-        if not api_key:
-            raise RuntimeError("GEMINI_API_KEY is not set")
-        client = genai.Client(api_key=api_key)
-
-    for attempt in range(2):
-        time.sleep(2 if attempt == 0 else 4)
-
-        try:
-            response = client.models.generate_content(
-                model=model,
-                contents=prompt,
-            )
-        except errors.APIError as error:
-            retryable = error.code in (429, 503, 504)
-            if not retryable or attempt == 1:
-                raise
-            continue
-
-        if not response.text:
-            raise ValueError("AI returned an empty response")
-
-        return response.text
-    """
