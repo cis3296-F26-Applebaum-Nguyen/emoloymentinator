@@ -78,3 +78,4 @@ Dylan - https://github.com/dylan-daniel
 Adam - https://github.com/Zelnir
 Jeff - https://github.com/Yaeyin
 Anthony - https://github.com/Lamspring2023
+Michael - https://github.com/Dcljq
