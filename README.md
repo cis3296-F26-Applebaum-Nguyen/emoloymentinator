@@ -1,6 +1,6 @@
 <div align="center">
 
-# Employmentinator
+# Employboo
 
 CIS 3296, Section 5
 Keywords: job hunting, job reviewing, Discord bot, discord.py, Python, language models, natural language processing, OpenRouter, API's, web scraping, Docker.
