@@ -74,8 +74,13 @@ Greenhouse Job Board API: https://developers.greenhouse.io/job-board.html
 ## Contributors
 
 Andrew - https://github.com/AHuang0414
+
 Dylan - https://github.com/dylan-daniel
+
 Adam - https://github.com/Zelnir
+
 Jeff - https://github.com/Yaeyin
+
 Anthony - https://github.com/Lamspring2023
+
 Michael - https://github.com/Dcljq
