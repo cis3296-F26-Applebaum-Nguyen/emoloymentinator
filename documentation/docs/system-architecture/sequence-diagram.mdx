@@ -5,37 +5,40 @@ sidebar_label: Sequence Diagrams
 
 # Sequence Diagrams
 
-## /search, then the Previous and Next buttons
+## /search (Fresh Search), then the Previous and Next buttons
 
 ```mermaid
 sequenceDiagram
-  Actor U as User
+  actor U as User
   participant C as commands.py
   participant QP as query_parser.py
   participant AI as ai_client.py
   participant JS as job_search.py
   participant RS as result_store.py
+  participant DB as database.py
   participant V as JobListView
   U->>C: /search find me python jobs
-  C-->>U: "Working on it..."
+  Note over C: Fresh search path
   C->>QP: parse_search_request(query)
   QP->>AI: ask_ai(prompt)
-  AI-->>QP: JSON text from Gemini
+  AI-->>QP: JSON response
   QP-->>C: SearchRequest
   C->>JS: search_jobs_async(request)
   JS-->>C: list of JobPosting
   alt jobs found
     C->>RS: save_results(user_id, jobs)
+    C->>DB: save_search(user_id, request, jobs)
+    Note over DB: Apply retention and remove unreferenced jobs
     C->>V: JobListView(jobs, user_id)
     V-->>C: embed for job 1
     C-->>U: embed with Previous and Next buttons
-  else no jobs, or an error
-    C-->>U: a error or no results message
+  else no jobs or search error
+    C-->>U: error or no results message
   end
   Note over U,V: Later, the user clicks a button
   U->>V: Previous or Next
   V-->>U: same message edited to show another job
-  Note over V: Built with build_job_embed from formatting.py. Buttons stop after 10 minutes
+  Note over V: Buttons expire after 10 minutes
 ```
 
 ## /review
@@ -67,4 +70,78 @@ sequenceDiagram
   C->>F: split_message(text)
   F-->>C: pieces under 2000 characters
   C-->>U: the review
+```
+
+## /history
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant C as commands.py
+  participant DB as database.py
+  participant H as SearchHistoryView
+  participant RS as result_store.py
+  participant V as JobListView
+  U->>C: /history
+  C->>DB: get_search_history(user_id)
+  DB-->>C: saved search history
+  alt history exists
+    C->>H: SearchHistoryView(history, user_id)
+    C-->>U: dropdown of previous searches
+    U->>H: select previous search
+    H->>DB: get_search_jobs(user_id, search_id)
+    DB-->>H: saved job listings
+    H->>RS: save_results(user_id, jobs)
+    H->>V: JobListView(jobs, user_id)
+    H-->>U: saved listings with navigation buttons
+    Note over U,V: Previously retrieved listings may no longer be available
+  else no history
+    C-->>U: no saved searches message
+  end
+  Note over C,DB: No external API requests required
+```
+
+## /search (Intelligent Historical Result Reuse)
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant C as commands.py
+  participant DB as database.py
+  participant HM as history_matcher.py
+  participant AI as ai_client.py
+  participant H as HistoricalMatchView
+  participant RS as result_store.py
+  participant V as JobListView
+  U->>C: /search query
+  C-->>U: Working on it...
+  C->>DB: get_historical_candidates(user_id)
+  DB-->>C: historical job candidates
+  alt historical candidates exist
+    C->>HM: match_historical_jobs(query, candidates)
+    HM->>HM: deduplicate candidates
+    HM->>AI: ask_ai(prompt)
+    AI-->>HM: matching job identifiers
+    HM->>HM: validate matching response
+    HM-->>C: matching historical listings
+    alt suitable matches found
+      C->>H: HistoricalMatchView
+      C-->>U: View Saved Results or Fresh Search
+      alt View Saved Results
+        U->>H: View Saved Results
+        H->>RS: save_results(user_id, jobs)
+        H->>V: JobListView with retrieval dates
+        H-->>U: saved listings and availability warning
+        Note over H,V: No new search history entry created
+      else Fresh Search
+        U->>H: Fresh Search
+        H->>C: perform_fresh_search()
+        Note over C: Continue through fresh search workflow
+      end
+    else no matches or matching failure
+      C->>C: perform_fresh_search()
+    end
+  else no candidates or retrieval failure
+    C->>C: perform_fresh_search()
+  end
 ```

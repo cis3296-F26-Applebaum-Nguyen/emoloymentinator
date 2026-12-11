@@ -24,6 +24,8 @@ classDiagram
       <<module>>
       +handle_search()
       +handle_review()
+      +handle_history()
+      +perform_fresh_search()
     }
     class formatting_py["formatting.py"] {
       <<module>>
@@ -36,6 +38,17 @@ classDiagram
       +build_embed()
       +previous_button()
       +next_button()
+    }
+    class SearchHistoryView["SearchHistoryView (views.py)"] {
+      <<View>>
+      +select_search()
+      +update_options()
+    }
+    class HistoricalMatchView["HistoricalMatchView (views.py)"] {
+      <<View>>
+      +view_saved_results()
+      +fresh_search()
+      +resolve_choice()
     }
   }
   namespace core {
@@ -67,9 +80,17 @@ classDiagram
     class database_py["database.py"] {
       <<module>>
       +initialize_database(db_path)
-      +save_search(db_path, user_id, request, jobs) int
+      +save_search(db_path, user_id, request, jobs, history_limit) int
       +get_search_history(db_path, user_id) List
       +get_search_jobs(db_path, user_id, search_id) List~JobPosting~
+      +get_historical_candidates(db_path, user_id) List
+    }
+    class history_matcher_py["history_matcher.py"] {
+      <<module>>
+      +match_historical_jobs(query, candidates) List
+      +deduplicate_candidates(candidates)
+      +build_matching_prompt(query, candidates)
+      +validate_matching_response(response, candidates)
     }
     class SearchRequest {
       <<dataclass>>
@@ -89,6 +110,7 @@ classDiagram
       +description
       +site
       +date_posted
+      +is_remote
     }
     class JobReview {
       <<dataclass>>
@@ -132,9 +154,20 @@ classDiagram
   job_review_py ..> JobReview : returns
   result_store_py o-- JobPosting : holds many
   main_py --> database_py
-  commands_py ..> database_py : injected history saver
+  commands_py ..> database_py : injected history functions
   database_py ..> SearchRequest : takes
   database_py ..> JobPosting : stores and retrieves
+  main_py --> history_matcher_py
+  commands_py ..> history_matcher_py : injected matcher
+  commands_py --> SearchHistoryView
+  commands_py --> HistoricalMatchView
+  SearchHistoryView --> JobListView
+  HistoricalMatchView --> JobListView
+  SearchHistoryView ..> database_py : injected history retrieval
+  SearchHistoryView ..> result_store_py : injected result saver
+  HistoricalMatchView ..> result_store_py : injected result saver
+  history_matcher_py --> ai_client_py
+  history_matcher_py ..> JobPosting : evaluates candidates
 ```
 
 The data classes show only their main fields. See `core/models.py` for the full list.
