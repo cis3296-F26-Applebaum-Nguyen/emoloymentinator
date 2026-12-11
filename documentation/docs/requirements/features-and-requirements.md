@@ -9,24 +9,24 @@ sidebar_label: Features and Requirements
 ### Feature Overview
 Main interaction with the bot- allows user to submit a query for the bot to return suitable jobs that match the query contents. This allows users who can use/already use the free service of Discord to assist them in finding jobs, saving them the trouble of running into any costs trying to apply somewhere. (v.1)
 ### Functional Requirements
-- Accepts raw input from the user which is then saved to a temporary string variablr
-- The variable is sent off to the search handler to for a quick blank test check before returning a placeholder message
-- Discord bot displays placeholder message to the user
-(end v.1)
+- Accept and check user queries
+- Find and show relevant job listings
+- Navigate results of search, working links in results
+- Error handling with unsuccessful searches
 ### Non-Functional Requirements
-- Response is instant
-- Functionality consistent through multiple calls
-- Easy to use, simple slash command- easy to test
-- Bot token protected and hidden via local .env
-(end v.1)
+- Easy to use and free
+- Secure storage of credentials
+- Consistent functionality
 ### Design and Architecture
-discord_bot.py is responsible for housing the slash command and its dependecies, while search_handler.py generates and returns the placeholder message for the user to see. The backend would connect to the search_handler.py to parse the string into a JSON format to be able to use for job scraping with the help of AI. (v.1)
-### Implementation Details
-Keeping the core dependecies and commands separate from the search allows not only for ease of readibility, but also allows for easier maintainance, breaking the code down into enough smaller componenents to make any additions or fixes easy. Discord bot token (enviroment variable) is loading from local .env file where it is protected and hidden. The token is neccesary for the bot to work. (v.1)
+Separate parts handle all of the following:
+- Discord Interactions
+- AI query parsing
+- Job scraping
+- Result presentation
 ### Testing and Verification
-Four automated tests were created to test the Python code before building the bot itself- One was a generic search test to simulate a Discord interaction, making sure the code would respond to it. The rest were minor error handling tests for the search query- a valid query test, a blank space test, and whitespace test. Finally, with the bot live and in a test server, several live tests were performed with no issues. (v.1)
-### Future Work
-For now, this simple code only returns a generic placeholder message with the user's query string in formatted into it. With the backend properly setup and the AI (Gemini) functional, eventually the string will be parsed and used to job scrape via JobSpy to return proper results to the user. (v.1)
+- Live Discord Testing
+- Built-in automated Testing
+- Real User Testing
 
 ## Feature: Location Filtering for /search
 ### Feature Overview
@@ -43,3 +43,43 @@ JobSpy results don't always match the location the user asked for. Results are n
 location.py handles parsing, scoring, and filtering. query_parser.py resolves areas into towns, and job_search.py filters the results.
 ### Testing and Verification
 test_location.py covers matching, ranking, the fallback notice, and area resolving.
+
+## Feature: Bot /history Command
+### Feature Overview
+Command that allows access to past searches, saving user from making repeat searches.
+### Functional Requirements
+- Display and navigate past searches
+- Display previous job listings and links
+- Retain past 5 successful searches per user
+- Automatically remove searches exceeding retention limit
+### Non-Functional Requirements
+- Persistent storage even through bot restart
+- User data is isolated and individualized
+- No external API requests required for history retrieval
+### Design and Architecture
+- SQLite database for persistent storage
+- Discord dropdown menu for selecting previous searches
+### Testing and Verification
+- Automated and live testing of history retriveal, retention, and navigation as well as user isolation
+
+## Intelligent Historical Result Reuse
+### Feature Overview
+Uses AI to check if current search matches past search and prompts to display that instead.
+### Functional Requirements
+- Evaluate previous listings against new searches
+- Respect explicit search requirements
+- Prevent invalid and duplicate results
+- Allow users to choose between history and fresh search
+- Display retrieval dates and warn about old listings
+- Perform normal search if matching fails or no suitable results exist
+### Non-Functional Requirements
+- Reduce unnecessary API use
+- Keep user data isolated
+- Preserve normal search if history search fails
+### Design and Architecture
+History matching component connects the following:
+- Existing database
+- AI service
+- Discord search interface
+### Testing and Verification
+- Automated and live testing of history matching, result validation, user choices, and fallback behavior
